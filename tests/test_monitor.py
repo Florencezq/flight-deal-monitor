@@ -3,14 +3,26 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from flight_monitor.config import load_settings
 from flight_monitor.models import Candidate, FlightDeal
-from flight_monitor.monitor import merge_candidates, origins_for_time
+from flight_monitor.monitor import (
+    DealMonitor,
+    merge_candidates,
+    origins_for_time,
+    select_candidates_across_regions,
+)
 from flight_monitor.providers.cached import CachedFareVerifier
+from flight_monitor.regions import (
+    DestinationRegion,
+    price_limit_for_country,
+    region_for_country,
+)
 from flight_monitor.state import MonitorState
 
 
@@ -74,6 +86,155 @@ class MonitorTests(unittest.TestCase):
         )
         self.assertEqual(origins[:3], ("HGH", "SHA", "PVG"))
         self.assertIn(origins[3], {"NGB", "YIW", "NKG"})
+
+    def test_country_regions_and_price_limits(self) -> None:
+        config_path = Path(__file__).resolve().parents[1] / "config.json"
+        limits = load_settings(config_path).price_limits_per_adult
+        examples = {
+            "CN": (DestinationRegion.MAINLAND_CHINA, Decimal("300")),
+            "JP": (DestinationRegion.NEARBY_ASIA, Decimal("600")),
+            "TH": (DestinationRegion.NEARBY_ASIA, Decimal("600")),
+            "IN": (DestinationRegion.OTHER_ASIA_OCEANIA, Decimal("1200")),
+            "AU": (DestinationRegion.OTHER_ASIA_OCEANIA, Decimal("1200")),
+            "FR": (
+                DestinationRegion.EUROPE_AFRICA_AMERICAS,
+                Decimal("2000"),
+            ),
+            "US": (
+                DestinationRegion.EUROPE_AFRICA_AMERICAS,
+                Decimal("2000"),
+            ),
+        }
+        for country, (region, price) in examples.items():
+            with self.subTest(country=country):
+                self.assertEqual(region_for_country(country), region)
+                self.assertEqual(price_limit_for_country(country, limits), price)
+
+    def test_monitor_uses_region_limit_for_each_destination(self) -> None:
+        config_path = Path(__file__).resolve().parents[1] / "config.json"
+        settings = replace(
+            load_settings(config_path),
+            every_run_origins=("HGH",),
+            rotating_origins=(),
+            max_candidates_to_verify_per_run=10,
+        )
+        candidates = [
+            Candidate("HGH", "CAN", date(2026, 8, 1), Decimal("299"), "test"),
+            Candidate("HGH", "NRT", date(2026, 8, 1), Decimal("599"), "test"),
+            Candidate("HGH", "DEL", date(2026, 8, 1), Decimal("1199"), "test"),
+            Candidate("HGH", "CDG", date(2026, 8, 1), Decimal("1999"), "test"),
+        ]
+
+        class Provider:
+            def __init__(self) -> None:
+                self.max_prices: list[Decimal] = []
+
+            def discover(self, origin, start, end, max_price, currency):
+                self.max_prices.append(max_price)
+                return candidates
+
+        class Resolver:
+            countries = {"CAN": "CN", "NRT": "JP", "DEL": "IN", "CDG": "FR"}
+
+            def prepare(self, now, save_cache=True):
+                self.save_cache = save_cache
+
+            def country_for(self, destination):
+                return self.countries.get(destination)
+
+        class Verifier:
+            def __init__(self) -> None:
+                self.limits: list[tuple[Decimal, Decimal]] = []
+
+            def verify(
+                self,
+                candidate,
+                adults,
+                max_total,
+                max_per_adult,
+                currency,
+                discovery_sources,
+            ):
+                self.limits.append((max_per_adult, max_total))
+                return None
+
+        class Notifier:
+            def send_deal(self, deal, airport_names, now):
+                raise AssertionError("不应推送")
+
+            def send_lowest_test(self, deal, airport_names, now):
+                raise AssertionError("不应推送")
+
+        provider = Provider()
+        resolver = Resolver()
+        verifier = Verifier()
+        with tempfile.TemporaryDirectory() as directory:
+            state = MonitorState(Path(directory) / "state.json")
+            monitor = DealMonitor(
+                settings, [provider], verifier, Notifier(), state, resolver
+            )
+            monitor.run(
+                datetime(2026, 7, 29, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai")),
+                dry_run=True,
+            )
+
+        self.assertEqual(provider.max_prices, [Decimal("2000")])
+        self.assertFalse(resolver.save_cache)
+        self.assertEqual(
+            verifier.limits,
+            [
+                (Decimal("300"), Decimal("600")),
+                (Decimal("600"), Decimal("1200")),
+                (Decimal("1200"), Decimal("2400")),
+                (Decimal("2000"), Decimal("4000")),
+            ],
+        )
+
+    def test_candidate_selection_reserves_one_slot_per_region(self) -> None:
+        limits = {
+            DestinationRegion.MAINLAND_CHINA: Decimal("300"),
+            DestinationRegion.NEARBY_ASIA: Decimal("600"),
+            DestinationRegion.OTHER_ASIA_OCEANIA: Decimal("1200"),
+            DestinationRegion.EUROPE_AFRICA_AMERICAS: Decimal("2000"),
+        }
+        candidates = []
+        for index in range(5):
+            candidates.append(
+                (
+                    Candidate(
+                        "HGH",
+                        f"C{index:02}",
+                        date(2026, 8, index + 1),
+                        Decimal("100") + index,
+                        "test",
+                    ),
+                    ("test",),
+                    limits[DestinationRegion.MAINLAND_CHINA],
+                    DestinationRegion.MAINLAND_CHINA,
+                )
+            )
+        for destination, price, region in (
+            ("NRT", "500", DestinationRegion.NEARBY_ASIA),
+            ("SYD", "1000", DestinationRegion.OTHER_ASIA_OCEANIA),
+            ("CDG", "1800", DestinationRegion.EUROPE_AFRICA_AMERICAS),
+        ):
+            candidates.append(
+                (
+                    Candidate(
+                        "HGH",
+                        destination,
+                        date(2026, 9, 1),
+                        Decimal(price),
+                        "test",
+                    ),
+                    ("test",),
+                    limits[region],
+                    region,
+                )
+            )
+
+        selected = select_candidates_across_regions(candidates, 4)
+        self.assertEqual({item[3] for item in selected}, set(DestinationRegion))
 
     def test_state_deduplicates_and_notifies_price_drop(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

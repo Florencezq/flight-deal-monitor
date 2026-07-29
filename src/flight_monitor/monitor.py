@@ -7,6 +7,7 @@ from typing import Protocol
 
 from .config import Settings
 from .models import Candidate, FlightDeal
+from .regions import DestinationRegion, price_limit_for_country, region_for_country
 from .state import MonitorState
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,12 @@ class Notifier(Protocol):
     ) -> None: ...
 
 
+class CountryResolver(Protocol):
+    def prepare(self, now: datetime, save_cache: bool = True) -> None: ...
+
+    def country_for(self, destination: str) -> str | None: ...
+
+
 def origins_for_time(
     now: datetime,
     every_run_origins: tuple[str, ...],
@@ -79,6 +86,36 @@ def merge_candidates(groups: list[list[Candidate]]) -> list[tuple[Candidate, tup
     return [(candidate, tuple(sorted(sources))) for candidate, sources in ordered]
 
 
+def select_candidates_across_regions(
+    candidates: list[
+        tuple[Candidate, tuple[str, ...], Decimal, DestinationRegion]
+    ],
+    maximum: int,
+) -> list[tuple[Candidate, tuple[str, ...], Decimal, DestinationRegion]]:
+    """Give every available region one verification slot before filling extras."""
+    ranked = sorted(
+        candidates,
+        key=lambda item: item[0].estimated_price_per_adult / item[2],
+    )
+    selected = []
+    selected_keys = set()
+    covered_regions = set()
+    for item in ranked:
+        region = item[3]
+        if region not in covered_regions:
+            selected.append(item)
+            selected_keys.add(item[0].key)
+            covered_regions.add(region)
+        if len(selected) >= maximum:
+            return selected
+    for item in ranked:
+        if item[0].key not in selected_keys:
+            selected.append(item)
+        if len(selected) >= maximum:
+            break
+    return selected
+
+
 class DealMonitor:
     def __init__(
         self,
@@ -87,12 +124,14 @@ class DealMonitor:
         verifier: Verifier,
         notifier: Notifier,
         state: MonitorState,
+        country_resolver: CountryResolver,
     ) -> None:
         self.settings = settings
         self.discovery_providers = discovery_providers
         self.verifier = verifier
         self.notifier = notifier
         self.state = state
+        self.country_resolver = country_resolver
 
     def run(
         self,
@@ -113,7 +152,7 @@ class DealMonitor:
         discovery_price_limit = (
             Decimal("999999999")
             if notify_lowest_test
-            else self.settings.max_price_per_adult
+            else self.settings.price_limits_per_adult.discovery_maximum
         )
         for origin in origins:
             for provider in self.discovery_providers:
@@ -159,8 +198,27 @@ class DealMonitor:
             logger.info("最低价测试完成：%s", test_deal.fingerprint if test_deal else "无结果")
             return [test_deal] if test_deal else []
 
-        candidates = []
+        self.country_resolver.prepare(now, save_cache=not dry_run)
+        eligible_candidates: list[
+            tuple[Candidate, tuple[str, ...], Decimal, DestinationRegion]
+        ] = []
+        rejected_by_region_price = 0
+        unknown_destinations = 0
         for candidate, sources in merged_candidates:
+            country_code = self.country_resolver.country_for(candidate.destination)
+            if country_code is None:
+                unknown_destinations += 1
+                logger.warning(
+                    "无法识别目的地国家，跳过：%s", candidate.destination
+                )
+                continue
+            price_limit = price_limit_for_country(
+                country_code, self.settings.price_limits_per_adult
+            )
+            region = region_for_country(country_code)
+            if candidate.estimated_price_per_adult > price_limit:
+                rejected_by_region_price += 1
+                continue
             if self.state.should_verify_candidate(
                 candidate.origin,
                 candidate.destination,
@@ -168,17 +226,21 @@ class DealMonitor:
                 now,
                 timedelta(minutes=self.settings.candidate_recheck_minutes),
             ):
-                candidates.append((candidate, sources))
-            if len(candidates) >= self.settings.max_candidates_to_verify_per_run:
-                break
+                eligible_candidates.append(
+                    (candidate, sources, price_limit, region)
+                )
+        candidates = select_candidates_across_regions(
+            eligible_candidates,
+            self.settings.max_candidates_to_verify_per_run,
+        )
         deals: list[FlightDeal] = []
-        for candidate, sources in candidates:
+        for candidate, sources, price_limit, _region in candidates:
             try:
                 deal = self.verifier.verify(
                     candidate,
                     self.settings.adults,
-                    self.settings.max_total_price,
-                    self.settings.max_price_per_adult,
+                    price_limit * self.settings.adults,
+                    price_limit,
                     self.settings.currency,
                     sources,
                 )
@@ -223,5 +285,11 @@ class DealMonitor:
         self.state.prune(now)
         if not dry_run:
             self.state.save()
-        logger.info("本轮完成：复核 %d 个候选，新推送 %d 个", len(candidates), len(deals))
+        logger.info(
+            "本轮完成：区域价过滤 %d 个、未知目的地 %d 个、复核 %d 个候选、新推送 %d 个",
+            rejected_by_region_price,
+            unknown_destinations,
+            len(candidates),
+            len(deals),
+        )
         return deals

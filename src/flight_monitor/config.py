@@ -7,10 +7,27 @@ from pathlib import Path
 
 
 @dataclass(frozen=True)
+class PriceLimits:
+    mainland_china: Decimal
+    nearby_asia: Decimal
+    other_asia_oceania: Decimal
+    europe_africa_americas: Decimal
+
+    @property
+    def discovery_maximum(self) -> Decimal:
+        return max(
+            self.mainland_china,
+            self.nearby_asia,
+            self.other_asia_oceania,
+            self.europe_africa_americas,
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     currency: str
     adults: int
-    max_price_per_adult: Decimal
+    price_limits_per_adult: PriceLimits
     days_ahead: int
     departure_start_offset_days: int
     max_candidates_to_verify_per_run: int
@@ -20,19 +37,35 @@ class Settings:
     request_timeout_seconds: int
     travelpayouts_markets: tuple[str, ...]
     state_file: Path
+    airport_country_cache_file: Path
     airport_names: dict[str, str]
     every_run_origins: tuple[str, ...]
     rotating_origins: tuple[str, ...]
-
-    @property
-    def max_total_price(self) -> Decimal:
-        return self.max_price_per_adult * self.adults
 
 
 def load_settings(path: Path) -> Settings:
     data = json.loads(path.read_text(encoding="utf-8"))
     if int(data["adults"]) != 2:
         raise ValueError("当前需求固定为 2 名成人")
+    raw_limits = data["price_limits_per_adult"]
+    price_limits = PriceLimits(
+        mainland_china=Decimal(str(raw_limits["mainland_china"])),
+        nearby_asia=Decimal(str(raw_limits["nearby_asia"])),
+        other_asia_oceania=Decimal(str(raw_limits["other_asia_oceania"])),
+        europe_africa_americas=Decimal(
+            str(raw_limits["europe_africa_americas"])
+        ),
+    )
+    if any(
+        limit <= 0
+        for limit in (
+            price_limits.mainland_china,
+            price_limits.nearby_asia,
+            price_limits.other_asia_oceania,
+            price_limits.europe_africa_americas,
+        )
+    ):
+        raise ValueError("各区域价格门槛必须大于 0")
     every_run_origins = tuple(
         str(item).upper() for item in data["every_run_origins"]
     )
@@ -44,7 +77,7 @@ def load_settings(path: Path) -> Settings:
     return Settings(
         currency=str(data["currency"]).upper(),
         adults=int(data["adults"]),
-        max_price_per_adult=Decimal(str(data["max_price_per_adult"])),
+        price_limits_per_adult=price_limits,
         days_ahead=int(data["days_ahead"]),
         departure_start_offset_days=int(data["departure_start_offset_days"]),
         max_candidates_to_verify_per_run=int(data["max_candidates_to_verify_per_run"]),
@@ -58,6 +91,10 @@ def load_settings(path: Path) -> Settings:
             str(item).lower() for item in data.get("travelpayouts_markets", ["cn"])
         ),
         state_file=(path.parent / data["state_file"]).resolve(),
+        airport_country_cache_file=(
+            path.parent
+            / data.get("airport_country_cache_file", "state/airport-countries.json")
+        ).resolve(),
         airport_names={str(k).upper(): str(v) for k, v in data["airport_names"].items()},
         every_run_origins=every_run_origins,
         rotating_origins=rotating_origins,
