@@ -9,6 +9,7 @@
   },
   "days_ahead": 180,
   "departure_start_offset_days": 1,
+  "excluded_departure_months": ["2026-10"],
   "max_candidates_to_verify_per_run": 4,
   "candidate_recheck_minutes": 180,
   "notification_price_drop_cny": 1,

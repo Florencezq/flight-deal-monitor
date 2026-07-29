@@ -199,6 +199,78 @@ class MonitorTests(unittest.TestCase):
             ],
         )
 
+    def test_monitor_excludes_configured_departure_months(self) -> None:
+        config_path = Path(__file__).resolve().parents[1] / "config.json"
+        settings = replace(
+            load_settings(config_path),
+            every_run_origins=("HGH",),
+            rotating_origins=(),
+            max_candidates_to_verify_per_run=10,
+        )
+        candidates = [
+            Candidate("HGH", "MFM", date(2026, 9, 30), Decimal("500"), "test"),
+            Candidate("HGH", "MFM", date(2026, 10, 1), Decimal("350"), "test"),
+            Candidate("HGH", "MFM", date(2026, 10, 31), Decimal("340"), "test"),
+            Candidate("HGH", "MFM", date(2026, 11, 1), Decimal("510"), "test"),
+        ]
+
+        class Provider:
+            def discover(self, origin, start, end, max_price, currency):
+                return candidates
+
+        class Resolver:
+            def prepare(self, now, save_cache=True):
+                pass
+
+            def country_for(self, destination):
+                return "MO"
+
+            def name_for(self, location):
+                return None
+
+        class Verifier:
+            def __init__(self) -> None:
+                self.departure_dates: list[date] = []
+
+            def verify(
+                self,
+                candidate,
+                adults,
+                max_total,
+                max_per_adult,
+                currency,
+                discovery_sources,
+            ):
+                self.departure_dates.append(candidate.departure_date)
+                return None
+
+        class Notifier:
+            def send_deal(self, deal, airport_names, now):
+                raise AssertionError("不应推送")
+
+            def send_lowest_test(self, deal, airport_names, now):
+                raise AssertionError("不应推送")
+
+        verifier = Verifier()
+        with tempfile.TemporaryDirectory() as directory:
+            monitor = DealMonitor(
+                settings,
+                [Provider()],
+                verifier,
+                Notifier(),
+                MonitorState(Path(directory) / "state.json"),
+                Resolver(),
+            )
+            monitor.run(
+                datetime(2026, 7, 29, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai")),
+                dry_run=True,
+            )
+
+        self.assertEqual(
+            verifier.departure_dates,
+            [date(2026, 9, 30), date(2026, 11, 1)],
+        )
+
     def test_candidate_selection_reserves_one_slot_per_region(self) -> None:
         limits = {
             DestinationRegion.MAINLAND_CHINA: Decimal("300"),
