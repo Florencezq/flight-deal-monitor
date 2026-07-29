@@ -1,6 +1,6 @@
-# 低价机票微信监控器
+# 低价机票 Telegram 监控器
 
-每 15 分钟在云端执行一次，分批扫描未来 180 天内从杭州、上海及周边机场出发的单程经济舱。当 Aviasales Data API 的近期缓存搜索记录显示 **每名成人不超过 ¥300、两人估算总价不超过 ¥600** 时，通过 PushPlus 推送到微信，并要求用户在下单前复核实时价格和座位。
+每 15 分钟在云端执行一次，分批扫描未来 180 天内从杭州、上海及周边机场出发的单程经济舱。当 Aviasales Data API 的近期缓存搜索记录显示 **每名成人不超过 ¥300、两人估算总价不超过 ¥600** 时，通过 Telegram Bot 推送，并要求用户在下单前复核实时价格和座位。
 
 ## 已落实的需求
 
@@ -9,7 +9,7 @@
 - Travelpayouts / Aviasales Data API 同时查询中国、美国和新加坡市场，发现任意目的地的近期缓存低价。
 - 缓存单人价不超过 ¥300 才进入通知；两人估算总价按单人价乘以 2 展示。
 - 行李、两张座位和最终含税结算价均标注为“下单前确认”。
-- 同一航班不会重复轰炸微信；降价至少 ¥1，或消失 24 小时后重新出现，才再次推送。
+- 同一航班不会重复发送；降价至少 ¥1，或消失 24 小时后重新出现，才再次推送。
 - 候选航线默认 3 小时复核一次，以控制免费 API 用量；每轮最多复核 4 个候选。
 - 查询与通知密钥放在 GitHub Secrets；触发令牌放在 Cloudflare Worker Secret，均不写进代码或配置文件。
 
@@ -30,16 +30,23 @@
 
 Cloudflare Worker 每 15 分钟唤醒一次；代码在北京时间 01:00–06:59 跳过 GitHub 调用，07:00 恢复。Worker 使用仅限本仓库且只有 Actions 写权限的精细化 GitHub 令牌。
 
-## 第一步：申请两个免费凭证
+## 第一步：申请三个免费凭证
 
-### 1. PushPlus 微信通知
+### 1. Telegram Bot Token
 
-1. 打开 [PushPlus 官网](https://www.pushplus.plus/)，使用微信登录。
-2. 关注其微信公众号并完成绑定。
-3. 在个人中心复制“消息 token”（推荐单独创建一个机票监控消息 token）。
-4. 记为 `PUSHPLUS_TOKEN`。
+1. 在 Telegram 中打开 [@BotFather](https://t.me/BotFather)。
+2. 发送 `/newbot`，按照提示创建机器人。
+3. 复制 BotFather 返回的 Bot Token，记为 `TELEGRAM_BOT_TOKEN`。
+4. 不要把 Token 写入代码、配置文件或公开仓库。
 
-### 2. Travelpayouts 低价发现
+### 2. Telegram Chat ID
+
+1. 先向新建的机器人发送一条消息；如果接收目标是群组，则先把机器人加入群组并发送一条消息。
+2. 在浏览器中打开 `https://api.telegram.org/bot<你的Token>/getUpdates`。
+3. 从返回结果的 `message.chat.id` 读取 Chat ID，记为 `TELEGRAM_CHAT_ID`。群组 Chat ID 通常为负数。
+4. 如果向频道推送，需要把机器人设为频道管理员，并使用频道的 Chat ID 或 `@channel_username`。
+
+### 3. Travelpayouts 低价发现
 
 1. 注册 [Travelpayouts](https://www.travelpayouts.com/)。
 2. 打开开发者/API 页面申请 Data API token。
@@ -52,13 +59,14 @@ Cloudflare Worker 每 15 分钟唤醒一次；代码在北京时间 01:00–06:5
 1. 新建一个公开仓库，例如 `flight-deal-monitor`。
 2. 将 `flight-deal-monitor` 目录**里面的全部文件**上传到仓库根目录；上传后应能直接看到 `README.md`、`config.json` 和 `.github`。
 3. 打开仓库 `Settings → Secrets and variables → Actions`。
-4. 新增两个 Repository secrets：
+4. 新增三个 Repository secrets：
 
-   - `PUSHPLUS_TOKEN`
    - `TRAVELPAYOUTS_TOKEN`
+   - `TELEGRAM_BOT_TOKEN`
+   - `TELEGRAM_CHAT_ID`
 
-5. 打开 `Actions → 低价机票监控 → Run workflow`，先勾选“只测试微信通知”。
-6. 微信收到测试消息后，再手动运行一次正常监控。
+5. 打开 `Actions → 低价机票监控 → Run workflow`，先勾选“只测试 Telegram 通知”。
+6. Telegram 收到测试消息后，再手动运行一次正常监控。
 7. 后续工作流会在每小时第 7、22、37、52 分钟自动运行。
 
 状态通过 GitHub Actions Cache 保存，不会提交到公开仓库。若缓存被平台清理，最坏结果是少量旧优惠可能重新通知一次，不影响价格判断。
@@ -73,7 +81,8 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e .
 $env:TRAVELPAYOUTS_TOKEN="你的Token"
-$env:PUSHPLUS_TOKEN="你的Token"
+$env:TELEGRAM_BOT_TOKEN="BotFather 返回的Token"
+$env:TELEGRAM_CHAT_ID="目标Chat ID"
 python -m flight_monitor.app --test-notification
 python -m flight_monitor.app --dry-run
 ```

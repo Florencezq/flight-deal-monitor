@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 from datetime import datetime
+from html import escape
 
 import requests
 
 from .models import FlightDeal
 
 
-class PushPlusNotifier:
-    endpoint = "https://www.pushplus.plus/send"
-
-    def __init__(self, token: str, timeout: int, session: requests.Session) -> None:
-        self.token = token
+class TelegramNotifier:
+    def __init__(
+        self,
+        bot_token: str,
+        chat_id: str,
+        timeout: int,
+        session: requests.Session,
+    ) -> None:
+        self.endpoint = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        self.chat_id = chat_id
         self.timeout = timeout
         self.session = session
 
@@ -26,37 +32,39 @@ class PushPlusNotifier:
             if deal.stops < 0
             else ("直飞" if deal.stops == 0 else f"中转 {deal.stops} 次")
         )
+        route = (
+            f"{escape(origin_name)}（{escape(deal.origin)}）→ "
+            f"{escape(destination_name)}（{escape(deal.destination)}）"
+        )
         content = "\n".join(
             [
-                f"## ✈️ 发现 ≤ ¥300/人的缓存机票价格",
+                "<b>✈️ 发现低价机票</b>",
                 "",
-                f"- **航线**：{origin_name}（{deal.origin}）→ "
-                f"{destination_name}（{deal.destination}）",
-                f"- **起飞**：{deal.departure_at.strftime('%Y-%m-%d %H:%M')}",
-                f"- **航班**：{flights}（{stop_text}）",
-                f"- **两人估算总价**：¥{deal.total_price:.2f}",
-                f"- **每人缓存价**：¥{deal.price_per_adult:.2f}",
-                f"- **托运行李**：{deal.baggage}",
-                f"- **发现来源**：{'、'.join(deal.discovery_sources)}（非实时库存）",
-                f"- **发现时间**：{now.strftime('%Y-%m-%d %H:%M:%S')}（Asia/Shanghai）",
+                f"<b>航线：</b>{route}",
+                f"<b>起飞：</b>{deal.departure_at.strftime('%Y-%m-%d %H:%M')}",
+                f"<b>航班：</b>{escape(flights)}（{escape(stop_text)}）",
+                f"<b>{deal.adults} 人估算总价：</b>¥{deal.total_price:.2f}",
+                f"<b>每人缓存价：</b>¥{deal.price_per_adult:.2f}",
+                f"<b>托运行李：</b>{escape(deal.baggage)}",
+                f"<b>发现来源：</b>{escape('、'.join(deal.discovery_sources))}（非实时库存）",
+                f"<b>发现时间：</b>{now.strftime('%Y-%m-%d %H:%M:%S')}（Asia/Shanghai）",
                 "",
-                f"[打开 Aviasales 复核]({deal.booking_url}) | "
-                f"[用 Google Flights 比价]({deal.comparison_url})",
+                f'<a href="{escape(deal.booking_url, quote=True)}">打开 Aviasales 复核</a>'
+                " | "
+                f'<a href="{escape(deal.comparison_url, quote=True)}">用 Google Flights 比价</a>',
                 "",
-                "> ⚠️ 这是最近用户搜索形成的缓存发现价，不代表当前仍有两张票，"
-                "也不能保证最终含税结算价。请在付款前核对两名成人的总价、座位、"
+                "⚠️ 这是最近用户搜索形成的缓存发现价，不代表当前仍有足够余票，"
+                "也不能保证最终含税结算价。请在付款前核对所有乘客的总价、座位、"
                 "行李额和票价适用条件。",
             ]
         )
-        self._send(
-            f"低价机票：{deal.origin}→{deal.destination} ¥{deal.price_per_adult:.0f}/人",
-            content,
-        )
+        self._send(content)
 
     def send_test(self) -> None:
         self._send(
-            "机票监控测试成功",
-            "## ✅ 微信通知已连通\n\n以后发现每人缓存价不超过 ¥300 的机票时，会发到这里；下单前需要再次核对实时总价。",
+            "<b>✅ Telegram 通知已连通</b>\n\n"
+            "以后发现符合价格条件的机票时，会发送到这个会话；"
+            "下单前需要再次核对实时总价。"
         )
 
     def send_lowest_test(
@@ -67,9 +75,9 @@ class PushPlusNotifier:
     ) -> None:
         if deal is None:
             self._send(
-                "最低价航班测试：本轮无结果",
-                "## 本轮没有找到可用的缓存航班记录\n\n"
-                f"检测时间：{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）",
+                "<b>最低价航班测试：本轮无结果</b>\n\n"
+                "本轮没有找到可用的缓存航班记录\n"
+                f"检测时间：{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）"
             )
             return
 
@@ -81,43 +89,51 @@ class PushPlusNotifier:
             if deal.stops < 0
             else ("直飞" if deal.stops == 0 else f"中转 {deal.stops} 次")
         )
+        route = (
+            f"{escape(origin_name)}（{escape(deal.origin)}）→ "
+            f"{escape(destination_name)}（{escape(deal.destination)}）"
+        )
         content = "\n".join(
             [
-                "## ✈️ 本轮最低缓存价格（一次性测试）",
+                "<b>✈️ 本轮最低缓存价格（一次性测试）</b>",
                 "",
-                f"- **航线**：{origin_name}（{deal.origin}）→ "
-                f"{destination_name}（{deal.destination}）",
-                f"- **出发**：{deal.departure_at.strftime('%Y-%m-%d %H:%M')}",
-                f"- **航班**：{flights}（{stop_text}）",
-                f"- **每人缓存价**：¥{deal.price_per_adult:.2f}",
-                f"- **两人估算总价**：¥{deal.total_price:.2f}",
-                f"- **来源**：{'、'.join(deal.discovery_sources)}",
-                f"- **检测时间**：{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）",
+                f"<b>航线：</b>{route}",
+                f"<b>出发：</b>{deal.departure_at.strftime('%Y-%m-%d %H:%M')}",
+                f"<b>航班：</b>{escape(flights)}（{escape(stop_text)}）",
+                f"<b>每人缓存价：</b>¥{deal.price_per_adult:.2f}",
+                f"<b>{deal.adults} 人估算总价：</b>¥{deal.total_price:.2f}",
+                f"<b>来源：</b>{escape('、'.join(deal.discovery_sources))}",
+                f"<b>检测时间：</b>{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）",
                 "",
-                f"[打开 Aviasales 复核]({deal.booking_url}) | "
-                f"[使用 Google Flights 比价]({deal.comparison_url})",
+                f'<a href="{escape(deal.booking_url, quote=True)}">打开 Aviasales 复核</a>'
+                " | "
+                f'<a href="{escape(deal.comparison_url, quote=True)}">使用 Google Flights 比价</a>',
                 "",
-                "> 这是缓存搜索价格测试，不保证仍有两张票，也不保证最终含税价、行李额和座位；付款前必须重新核对。",
+                "这是缓存搜索价格测试，不保证仍有足够余票，也不保证最终含税价、"
+                "行李额和座位；付款前必须重新核对。",
             ]
         )
-        self._send(
-            f"最低价测试：{deal.origin}→{deal.destination} ¥{deal.price_per_adult:.0f}/人",
-            content,
-        )
+        self._send(content)
 
-    def _send(self, title: str, content: str) -> None:
+    def _send(self, content: str) -> None:
         response = self.session.post(
             self.endpoint,
             json={
-                "token": self.token,
-                "title": title,
-                "content": content,
-                "template": "markdown",
-                "channel": "wechat",
+                "chat_id": self.chat_id,
+                "text": content,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
             },
             timeout=self.timeout,
         )
-        response.raise_for_status()
-        payload = response.json()
-        if int(payload.get("code", -1)) != 200:
-            raise RuntimeError(f"PushPlus 推送失败: {payload.get('msg', payload)}")
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise RuntimeError(
+                f"Telegram 推送失败：HTTP {response.status_code}，响应不是 JSON"
+            ) from exc
+        if response.status_code >= 400 or not payload.get("ok", False):
+            description = payload.get("description", "未知错误")
+            raise RuntimeError(
+                f"Telegram 推送失败：HTTP {response.status_code}，{description}"
+            )

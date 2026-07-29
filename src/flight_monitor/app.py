@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from .config import load_settings
 from .http import build_session
 from .monitor import DealMonitor
-from .notify import PushPlusNotifier
+from .notify import TelegramNotifier
 from .providers.cached import CachedFareVerifier
 from .providers.travelpayouts import TravelpayoutsDiscovery
 from .state import MonitorState
@@ -32,7 +32,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--dry-run", action="store_true", help="搜索但不推送、不保存状态")
     parser.add_argument(
-        "--test-notification", action="store_true", help="只测试 PushPlus 微信通知"
+        "--test-notification", action="store_true", help="只测试 Telegram 通知"
     )
     parser.add_argument(
         "--notify-lowest-test",
@@ -51,12 +51,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         settings = load_settings(args.config.resolve())
         session = build_session()
-        notifier = PushPlusNotifier(
-            _required_env("PUSHPLUS_TOKEN"), settings.request_timeout_seconds, session
+        notifier = TelegramNotifier(
+            _required_env("TELEGRAM_BOT_TOKEN"),
+            _required_env("TELEGRAM_CHAT_ID"),
+            settings.request_timeout_seconds,
+            session,
         )
         if args.test_notification:
             notifier.send_test()
-            print("PushPlus 测试消息已提交，请检查微信。")
+            print("Telegram 测试消息已提交，请检查目标会话。")
             return 0
 
         travelpayouts_token = _required_env("TRAVELPAYOUTS_TOKEN")

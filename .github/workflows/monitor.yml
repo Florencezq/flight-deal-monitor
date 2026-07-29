@@ -9,7 +9,7 @@ on:
         default: false
         type: boolean
       test_notification:
-        description: "只测试微信通知"
+        description: "只测试 Telegram 通知"
         required: false
         default: false
         type: boolean
@@ -35,7 +35,8 @@ jobs:
         working-directory: .
     env:
       TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
-      PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       PYTHONUNBUFFERED: "1"
 
     steps:
@@ -63,7 +64,7 @@ jobs:
       - name: 运行自动测试
         run: python -m unittest discover -s tests -v
 
-      - name: 测试微信通知
+      - name: 测试 Telegram 通知
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_notification }}
         run: python -m flight_monitor.app --test-notification
 
