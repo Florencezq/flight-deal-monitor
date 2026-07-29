@@ -23,6 +23,16 @@ class DiscoveryProvider(Protocol):
         currency: str,
     ) -> list[Candidate]: ...
 
+    def discover_route(
+        self,
+        origin: str,
+        destination: str,
+        start: date,
+        end: date,
+        max_price: Decimal,
+        currency: str,
+    ) -> list[Candidate]: ...
+
 
 class Verifier(Protocol):
     def verify(
@@ -46,6 +56,14 @@ class Notifier(Protocol):
         deal: FlightDeal | None,
         airport_names: dict[str, str],
         now: datetime,
+    ) -> None: ...
+
+    def send_route_lowest(
+        self,
+        deal: FlightDeal | None,
+        airport_names: dict[str, str],
+        now: datetime,
+        label: str,
     ) -> None: ...
 
 
@@ -216,6 +234,8 @@ class DealMonitor:
             logger.info("最低价测试完成：%s", test_deal.fingerprint if test_deal else "无结果")
             return [test_deal] if test_deal else []
 
+        self._send_special_fare_watch(now, dry_run)
+
         eligible_candidates: list[
             tuple[Candidate, tuple[str, ...], Decimal, DestinationRegion]
         ] = []
@@ -312,6 +332,61 @@ class DealMonitor:
             len(deals),
         )
         return deals
+
+    def _send_special_fare_watch(self, now: datetime, dry_run: bool) -> None:
+        watch = self.settings.special_fare_watch
+        if watch is None:
+            return
+
+        groups: list[list[Candidate]] = []
+        for provider in self.discovery_providers:
+            for destination in watch.destinations:
+                try:
+                    groups.append(
+                        provider.discover_route(
+                            watch.origin,
+                            destination,
+                            watch.start_date,
+                            watch.end_date,
+                            Decimal("999999999"),
+                            self.settings.currency,
+                        )
+                    )
+                except Exception:
+                    logger.exception(
+                        "专项监控查询失败：%s-%s %s 至 %s / %s",
+                        watch.origin,
+                        destination,
+                        watch.start_date,
+                        watch.end_date,
+                        type(provider).__name__,
+                    )
+
+        merged = merge_candidates(groups)
+        deal: FlightDeal | None = None
+        if merged:
+            candidate, sources = merged[0]
+            deal = self.verifier.verify(
+                candidate,
+                self.settings.adults,
+                Decimal("999999999"),
+                Decimal("999999999"),
+                self.settings.currency,
+                sources,
+            )
+        if dry_run:
+            logger.info(
+                "DRY RUN：专项监控 %s 最低价为 %s",
+                watch.label,
+                deal.price_per_adult if deal else "无结果",
+            )
+            return
+        self.notifier.send_route_lowest(
+            deal,
+            self._airport_names_for(deal),
+            now,
+            watch.label,
+        )
 
     def _airport_names_for(
         self, deal: FlightDeal | None

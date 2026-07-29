@@ -16,6 +16,13 @@
   "renotify_after_missing_hours": 24,
   "request_timeout_seconds": 25,
   "travelpayouts_markets": ["cn", "us", "sg"],
+  "special_fare_watch": {
+    "label": "2026-10-01 至 2026-10-05 杭州→罗马",
+    "origin": "HGH",
+    "destinations": ["ROM", "FCO", "CIA"],
+    "start_date": "2026-10-01",
+    "end_date": "2026-10-05"
+  },
   "state_file": "state/monitor-state.json",
   "airport_country_cache_file": "state/airport-countries.json",
   "airport_names": {
@@ -43,7 +50,10 @@
     "HKT": "普吉岛",
     "SIN": "新加坡",
     "KUL": "吉隆坡",
-    "DPS": "巴厘岛"
+    "DPS": "巴厘岛",
+    "ROM": "罗马",
+    "FCO": "罗马菲乌米奇诺",
+    "CIA": "罗马钱皮诺"
   },
   "every_run_origins": ["HGH", "SHA", "PVG"],
   "rotating_origins": ["NGB", "YIW", "NKG", "WNZ", "WUX", "HYN"]

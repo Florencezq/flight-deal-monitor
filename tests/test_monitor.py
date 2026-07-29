@@ -117,6 +117,7 @@ class MonitorTests(unittest.TestCase):
             every_run_origins=("HGH",),
             rotating_origins=(),
             max_candidates_to_verify_per_run=10,
+            special_fare_watch=None,
         )
         candidates = [
             Candidate("HGH", "CAN", date(2026, 8, 1), Decimal("299"), "test"),
@@ -206,6 +207,7 @@ class MonitorTests(unittest.TestCase):
             every_run_origins=("HGH",),
             rotating_origins=(),
             max_candidates_to_verify_per_run=10,
+            special_fare_watch=None,
         )
         candidates = [
             Candidate("HGH", "MFM", date(2026, 9, 30), Decimal("500"), "test"),
@@ -270,6 +272,112 @@ class MonitorTests(unittest.TestCase):
             verifier.departure_dates,
             [date(2026, 9, 30), date(2026, 11, 1)],
         )
+
+    def test_monitor_pushes_lowest_special_route_fare_every_run(self) -> None:
+        config_path = Path(__file__).resolve().parents[1] / "config.json"
+        settings = replace(
+            load_settings(config_path),
+            every_run_origins=("HGH",),
+            rotating_origins=(),
+        )
+
+        class Provider:
+            def __init__(self) -> None:
+                self.route_queries = []
+
+            def discover(self, origin, start, end, max_price, currency):
+                return []
+
+            def discover_route(
+                self, origin, destination, start, end, max_price, currency
+            ):
+                self.route_queries.append(
+                    (origin, destination, start, end, max_price, currency)
+                )
+                return [
+                    Candidate(
+                        "HGH", "FCO", date(2026, 10, 1), Decimal("3500"), "test"
+                    ),
+                    Candidate(
+                        "HGH", "CIA", date(2026, 10, 3), Decimal("3200"), "test"
+                    ),
+                    Candidate(
+                        "HGH", "FCO", date(2026, 10, 5), Decimal("3300"), "test"
+                    ),
+                ]
+
+        class Resolver:
+            def prepare(self, now, save_cache=True):
+                pass
+
+            def country_for(self, destination):
+                return "IT"
+
+            def name_for(self, location):
+                return {"FCO": "罗马菲乌米奇诺", "CIA": "罗马钱皮诺"}.get(location)
+
+        class Notifier:
+            def __init__(self) -> None:
+                self.route_deals: list[FlightDeal | None] = []
+
+            def send_deal(self, deal, airport_names, now):
+                raise AssertionError("不应发送普通低价推送")
+
+            def send_lowest_test(self, deal, airport_names, now):
+                raise AssertionError("不应发送一次性测试推送")
+
+            def send_route_lowest(self, deal, airport_names, now, label):
+                self.route_deals.append(deal)
+
+        provider = Provider()
+        notifier = Notifier()
+        with tempfile.TemporaryDirectory() as directory:
+            monitor = DealMonitor(
+                settings,
+                [provider],
+                CachedFareVerifier(),
+                notifier,
+                MonitorState(Path(directory) / "state.json"),
+                Resolver(),
+            )
+            monitor.run(
+                datetime(2026, 7, 29, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai")),
+                dry_run=False,
+            )
+
+        self.assertEqual(
+            provider.route_queries,
+            [
+                (
+                    "HGH",
+                    "ROM",
+                    date(2026, 10, 1),
+                    date(2026, 10, 5),
+                    Decimal("999999999"),
+                    "CNY",
+                ),
+                (
+                    "HGH",
+                    "FCO",
+                    date(2026, 10, 1),
+                    date(2026, 10, 5),
+                    Decimal("999999999"),
+                    "CNY",
+                ),
+                (
+                    "HGH",
+                    "CIA",
+                    date(2026, 10, 1),
+                    date(2026, 10, 5),
+                    Decimal("999999999"),
+                    "CNY",
+                ),
+            ],
+        )
+        self.assertEqual(len(notifier.route_deals), 1)
+        self.assertIsNotNone(notifier.route_deals[0])
+        self.assertEqual(notifier.route_deals[0].destination, "CIA")
+        self.assertEqual(notifier.route_deals[0].price_per_adult, Decimal("3200"))
 
     def test_candidate_selection_reserves_one_slot_per_region(self) -> None:
         limits = {

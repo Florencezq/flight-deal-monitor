@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -25,6 +25,15 @@ class PriceLimits:
 
 
 @dataclass(frozen=True)
+class SpecialFareWatch:
+    label: str
+    origin: str
+    destinations: tuple[str, ...]
+    start_date: date
+    end_date: date
+
+
+@dataclass(frozen=True)
 class Settings:
     currency: str
     adults: int
@@ -43,6 +52,7 @@ class Settings:
     airport_names: dict[str, str]
     every_run_origins: tuple[str, ...]
     rotating_origins: tuple[str, ...]
+    special_fare_watch: SpecialFareWatch | None
 
 
 def load_settings(path: Path) -> Settings:
@@ -86,6 +96,29 @@ def load_settings(path: Path) -> Settings:
             raise ValueError(
                 f"excluded_departure_months 必须使用 YYYY-MM 格式：{month}"
             ) from exc
+    raw_special_watch = data.get("special_fare_watch")
+    special_fare_watch = None
+    if raw_special_watch:
+        start_date = date.fromisoformat(str(raw_special_watch["start_date"]))
+        end_date = date.fromisoformat(str(raw_special_watch["end_date"]))
+        if end_date < start_date:
+            raise ValueError("special_fare_watch.end_date 不能早于 start_date")
+        if (start_date.year, start_date.month) != (
+            end_date.year,
+            end_date.month,
+        ):
+            raise ValueError("special_fare_watch 日期范围必须在同一个自然月内")
+        special_fare_watch = SpecialFareWatch(
+            label=str(raw_special_watch["label"]),
+            origin=str(raw_special_watch["origin"]).upper(),
+            destinations=tuple(
+                str(item).upper() for item in raw_special_watch["destinations"]
+            ),
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if not special_fare_watch.destinations:
+            raise ValueError("special_fare_watch.destinations 不能为空")
     return Settings(
         currency=str(data["currency"]).upper(),
         adults=int(data["adults"]),
@@ -111,4 +144,5 @@ def load_settings(path: Path) -> Settings:
         airport_names={str(k).upper(): str(v) for k, v in data["airport_names"].items()},
         every_run_origins=every_run_origins,
         rotating_origins=rotating_origins,
+        special_fare_watch=special_fare_watch,
     )

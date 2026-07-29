@@ -78,6 +78,33 @@ class TelegramNotifierTests(unittest.TestCase):
         self.assertIn("&amp;", payload["text"])  # type: ignore[index]
         self.assertIn("&lt;待确认&gt;", payload["text"])  # type: ignore[index]
 
+    def test_send_route_lowest_labels_recurring_special_watch(self) -> None:
+        session = FakeSession()
+        notifier = TelegramNotifier("secret-token", "-100123", 15, session)  # type: ignore[arg-type]
+        deal = sample_deal()
+        deal = FlightDeal(
+            **{
+                **deal.__dict__,
+                "destination": "FCO",
+                "departure_at": datetime(2026, 10, 3, 8, 0),
+                "price_per_adult": Decimal("3200"),
+                "total_price": Decimal("6400"),
+            }
+        )
+
+        notifier.send_route_lowest(
+            deal,
+            {"HGH": "杭州萧山", "FCO": "罗马菲乌米奇诺"},
+            datetime(2026, 7, 29, 10, 0),
+            "2026-10-01 至 2026-10-05 杭州→罗马",
+        )
+
+        payload = session.calls[0]["json"]
+        self.assertIn("杭州→罗马专项最低价", payload["text"])  # type: ignore[index]
+        self.assertIn("罗马菲乌米奇诺", payload["text"])  # type: ignore[index]
+        self.assertIn("¥3200.00", payload["text"])  # type: ignore[index]
+        self.assertIn("每 15 分钟更新", payload["text"])  # type: ignore[index]
+
     def test_failed_response_does_not_include_bot_token(self) -> None:
         session = FakeSession(
             FakeResponse(401, {"ok": False, "description": "Unauthorized"})

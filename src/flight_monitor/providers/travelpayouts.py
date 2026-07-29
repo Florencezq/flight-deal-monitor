@@ -33,20 +33,66 @@ class TravelpayoutsDiscovery:
         max_price: Decimal,
         currency: str,
     ) -> list[Candidate]:
+        return self._discover(
+            origin,
+            start,
+            end,
+            max_price,
+            currency,
+            destination=None,
+            departure_month=None,
+        )
+
+    def discover_route(
+        self,
+        origin: str,
+        destination: str,
+        start: date,
+        end: date,
+        max_price: Decimal,
+        currency: str,
+    ) -> list[Candidate]:
+        if (start.year, start.month) != (end.year, end.month):
+            raise ValueError("定向航线查询的日期范围必须在同一个自然月内")
+        return self._discover(
+            origin,
+            start,
+            end,
+            max_price,
+            currency,
+            destination=destination,
+            departure_month=start.strftime("%Y-%m"),
+        )
+
+    def _discover(
+        self,
+        origin: str,
+        start: date,
+        end: date,
+        max_price: Decimal,
+        currency: str,
+        destination: str | None,
+        departure_month: str | None,
+    ) -> list[Candidate]:
+        params = {
+            "origin": origin,
+            "currency": currency.lower(),
+            "one_way": "true",
+            "direct": "false",
+            "unique": "false",
+            "market": self.market,
+            "page": 1,
+            "limit": 1000,
+            "sorting": "price",
+        }
+        if destination is not None:
+            params["destination"] = destination
+        if departure_month is not None:
+            params["departure_at"] = departure_month
         response = self.session.get(
             self.endpoint,
             headers={"X-Access-Token": self.token},
-            params={
-                "origin": origin,
-                "currency": currency.lower(),
-                "one_way": "true",
-                "direct": "false",
-                "unique": "false",
-                "market": self.market,
-                "page": 1,
-                "limit": 1000,
-                "sorting": "price",
-            },
+            params=params,
             timeout=self.timeout,
         )
         response.raise_for_status()
@@ -59,13 +105,15 @@ class TravelpayoutsDiscovery:
                 departure_at = datetime.fromisoformat(item["departure_at"])
                 departure = departure_at.date()
                 price = Decimal(str(item["price"]))
+                actual_origin = str(item.get("origin", origin)).upper()
                 destination = str(item["destination"]).upper()
             except (KeyError, TypeError, ValueError, InvalidOperation):
                 continue
             if (
                 start <= departure <= end
                 and price <= max_price
-                and destination != origin
+                and actual_origin == origin
+                and destination != actual_origin
             ):
                 link = str(item.get("link", ""))
                 if link.startswith("/"):
@@ -75,7 +123,7 @@ class TravelpayoutsDiscovery:
                 flight_number = f"{airline}{number}" if airline or number else "待确认"
                 candidates.append(
                     Candidate(
-                        origin,
+                        actual_origin,
                         destination,
                         departure,
                         price,

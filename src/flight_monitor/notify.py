@@ -115,6 +115,57 @@ class TelegramNotifier:
         )
         self._send(content)
 
+    def send_route_lowest(
+        self,
+        deal: FlightDeal | None,
+        airport_names: dict[str, str],
+        now: datetime,
+        label: str,
+    ) -> None:
+        if deal is None:
+            self._send(
+                "<b>✈️ 杭州→罗马专项最低价</b>\n\n"
+                f"<b>监控范围：</b>{escape(label)}\n"
+                "<b>本轮结果：</b>暂无可用缓存价格\n"
+                f"<b>检测时间：</b>{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）\n\n"
+                "每 15 分钟更新一次；Travelpayouts 缓存没有记录时会显示暂无结果。"
+            )
+            return
+
+        origin_name = airport_names.get(deal.origin, deal.origin)
+        destination_name = airport_names.get(deal.destination, deal.destination)
+        route = (
+            f"{escape(origin_name)}（{escape(deal.origin)}）→ "
+            f"{escape(destination_name)}（{escape(deal.destination)}）"
+        )
+        stop_text = (
+            "中转次数待确认"
+            if deal.stops < 0
+            else ("直飞" if deal.stops == 0 else f"中转 {deal.stops} 次")
+        )
+        content = "\n".join(
+            [
+                "<b>✈️ 杭州→罗马专项最低价</b>",
+                "",
+                f"<b>监控范围：</b>{escape(label)}",
+                f"<b>当前最低：</b>{route}",
+                f"<b>出发：</b>{deal.departure_at.strftime('%Y-%m-%d %H:%M')}",
+                f"<b>航班：</b>{escape('、'.join(deal.flight_numbers))}"
+                f"（{escape(stop_text)}）",
+                f"<b>每人缓存价：</b>¥{deal.price_per_adult:.2f}",
+                f"<b>{deal.adults} 人估算总价：</b>¥{deal.total_price:.2f}",
+                f"<b>检测时间：</b>{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）",
+                "",
+                f'<a href="{escape(deal.booking_url, quote=True)}">打开 Aviasales 复核</a>'
+                " | "
+                f'<a href="{escape(deal.comparison_url, quote=True)}">使用 Google Flights 比价</a>',
+                "",
+                "每 15 分钟更新一次。价格来自 Travelpayouts 缓存，"
+                "不保证实时库存、最终含税价或行李额；付款前请重新核对。",
+            ]
+        )
+        self._send(content)
+
     def _send(self, content: str) -> None:
         response = self.session.post(
             self.endpoint,

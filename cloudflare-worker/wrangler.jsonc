@@ -16,7 +16,7 @@
     "required": ["GITHUB_TOKEN"]
   },
   "triggers": {
-    "crons": ["7,22,37,52 0-16,23 * * *"]
+    "crons": ["7,22,37,52 * * * *"]
   },
   "observability": {
     "enabled": true,
