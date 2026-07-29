@@ -14,6 +14,7 @@
 - 行李、两张座位和最终含税结算价均标注为“下单前确认”。
 - 同一航班不会重复发送；降价至少 ¥1，或消失 24 小时后重新出现，才再次推送。
 - 候选航线默认 3 小时复核一次，以控制免费 API 用量；每轮最多复核 4 个候选，并优先保证四个价格区域各有一个复核名额。
+- 另行专项监控 2026-10-01 至 2026-10-05 杭州到罗马的单程票；每轮推送五天中的最低缓存价，不受普通 10 月排除和区域价格门槛影响。
 - 查询与通知密钥放在 GitHub Secrets；Cloudflare Worker 使用的 GitHub 令牌放在 Cloudflare Secret，均不写进代码或配置文件。
 
 ## 必须知道的边界
@@ -29,7 +30,7 @@
 
 ## 免费云端方案
 
-监控程序由 Cloudflare Worker Cron Trigger 定时唤醒 GitHub Actions。在北京时间每天 07:07 至次日 00:52 之间，每小时第 7、22、37、52 分钟执行一次；01:00–06:59 暂停。GitHub Actions 自身不再配置 `schedule`，避免重复运行；仍可随时在 Actions 页面手动触发。
+监控程序由 Cloudflare Worker Cron Trigger 定时唤醒 GitHub Actions，全天在每小时第 7、22、37、52 分钟执行一次。GitHub Actions 自身不再配置 `schedule`，避免重复运行；仍可随时在 Actions 页面手动触发。
 
 ## 第一步：申请三个免费凭证
 
@@ -104,6 +105,8 @@ python -m flight_monitor.app
 - `every_run_origins`：每轮都扫描的机场，当前为 HGH、SHA、PVG。
 - `rotating_origins`：低优先级轮换机场，当前每轮扫描其中一个。
 - `travelpayouts_markets`：并行查询的市场缓存，默认 `cn`、`us`、`sg`。
+- `excluded_departure_months`：普通监控不推送的出发月份，格式为 `YYYY-MM`。
+- `special_fare_watch`：每轮都推送一次的专项航线、目的地和日期范围。
 - `candidate_recheck_minutes`：同一路线日期的实时复核间隔。
 - `max_candidates_to_verify_per_run`：每轮最多实时复核数量。
 
