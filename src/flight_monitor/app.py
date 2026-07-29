@@ -13,6 +13,7 @@ from .http import build_session
 from .monitor import DealMonitor
 from .notify import TelegramNotifier
 from .providers.cached import CachedFareVerifier
+from .providers.locations import TravelpayoutsCountryResolver
 from .providers.travelpayouts import TravelpayoutsDiscovery
 from .state import MonitorState
 
@@ -75,8 +76,19 @@ def main(argv: list[str] | None = None) -> int:
 
         state = MonitorState(settings.state_file)
         state.load()
+        country_resolver = TravelpayoutsCountryResolver(
+            travelpayouts_token,
+            settings.request_timeout_seconds,
+            session,
+            settings.airport_country_cache_file,
+        )
         monitor = DealMonitor(
-            settings, providers, CachedFareVerifier(), notifier, state
+            settings,
+            providers,
+            CachedFareVerifier(),
+            notifier,
+            state,
+            country_resolver,
         )
         monitor.run(
             datetime.now(ZoneInfo("Asia/Shanghai")),

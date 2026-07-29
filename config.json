@@ -1,7 +1,12 @@
 {
   "currency": "CNY",
   "adults": 2,
-  "max_price_per_adult": 300,
+  "price_limits_per_adult": {
+    "mainland_china": 300,
+    "nearby_asia": 600,
+    "other_asia_oceania": 1200,
+    "europe_africa_americas": 2000
+  },
   "days_ahead": 180,
   "departure_start_offset_days": 1,
   "max_candidates_to_verify_per_run": 4,
@@ -11,6 +16,7 @@
   "request_timeout_seconds": 25,
   "travelpayouts_markets": ["cn", "us", "sg"],
   "state_file": "state/monitor-state.json",
+  "airport_country_cache_file": "state/airport-countries.json",
   "airport_names": {
     "HGH": "杭州萧山",
     "PVG": "上海浦东",
