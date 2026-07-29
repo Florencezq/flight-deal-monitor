@@ -1,6 +1,9 @@
 name: 低价机票监控
 
 on:
+  schedule:
+    # UTC 23:00、00:00–16:59 对应北京时间 07:00–次日 00:59。
+    - cron: "7,22,37,52 0-16,23 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
