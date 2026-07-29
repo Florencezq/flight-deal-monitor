@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -30,6 +31,7 @@ class Settings:
     price_limits_per_adult: PriceLimits
     days_ahead: int
     departure_start_offset_days: int
+    excluded_departure_months: tuple[str, ...]
     max_candidates_to_verify_per_run: int
     candidate_recheck_minutes: int
     notification_price_drop_cny: Decimal
@@ -74,12 +76,23 @@ def load_settings(path: Path) -> Settings:
     )
     if not every_run_origins:
         raise ValueError("every_run_origins 不能为空")
+    excluded_departure_months = tuple(
+        str(item) for item in data.get("excluded_departure_months", [])
+    )
+    for month in excluded_departure_months:
+        try:
+            datetime.strptime(month, "%Y-%m")
+        except ValueError as exc:
+            raise ValueError(
+                f"excluded_departure_months 必须使用 YYYY-MM 格式：{month}"
+            ) from exc
     return Settings(
         currency=str(data["currency"]).upper(),
         adults=int(data["adults"]),
         price_limits_per_adult=price_limits,
         days_ahead=int(data["days_ahead"]),
         departure_start_offset_days=int(data["departure_start_offset_days"]),
+        excluded_departure_months=excluded_departure_months,
         max_candidates_to_verify_per_run=int(data["max_candidates_to_verify_per_run"]),
         candidate_recheck_minutes=int(data["candidate_recheck_minutes"]),
         notification_price_drop_cny=Decimal(

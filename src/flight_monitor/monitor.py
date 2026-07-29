@@ -181,6 +181,19 @@ class DealMonitor:
                     )
 
         merged_candidates = merge_candidates(groups)
+        excluded_months = set(self.settings.excluded_departure_months)
+        if excluded_months:
+            before_exclusion = len(merged_candidates)
+            merged_candidates = [
+                item
+                for item in merged_candidates
+                if item[0].departure_date.strftime("%Y-%m") not in excluded_months
+            ]
+            logger.info(
+                "排除出发月份 %s：跳过 %d 个候选",
+                "、".join(sorted(excluded_months)),
+                before_exclusion - len(merged_candidates),
+            )
         self.country_resolver.prepare(now, save_cache=not dry_run)
         if notify_lowest_test:
             test_deal: FlightDeal | None = None
