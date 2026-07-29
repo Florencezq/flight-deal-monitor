@@ -31,36 +31,45 @@ class TravelpayoutsCountryResolver:
         self.session = session
         self.cache_path = cache_path
         self.countries: dict[str, str] = {}
+        self.names: dict[str, str] = {}
 
     def prepare(self, now: datetime, save_cache: bool = True) -> None:
-        cached_at, cached_countries = self._read_cache()
+        cached_at, cached_countries, cached_names = self._read_cache()
         if (
             cached_at is not None
+            and cached_names
             and now.astimezone(timezone.utc) - cached_at <= self.cache_ttl
         ):
             self.countries = cached_countries
+            self.names = cached_names
             return
 
         try:
-            countries = self._download()
+            countries, names = self._download()
         except Exception:
             if cached_countries:
                 logger.warning("国家代码字典更新失败，继续使用旧缓存", exc_info=True)
                 self.countries = cached_countries
+                self.names = cached_names
                 return
             raise
 
         if not countries:
             raise RuntimeError("Travelpayouts 国家代码字典为空")
         self.countries = countries
+        self.names = names
         if save_cache:
             self._write_cache(now)
 
     def country_for(self, destination: str) -> str | None:
         return self.countries.get(destination.strip().upper())
 
-    def _download(self) -> dict[str, str]:
+    def name_for(self, location: str) -> str | None:
+        return self.names.get(location.strip().upper())
+
+    def _download(self) -> tuple[dict[str, str], dict[str, str]]:
         countries: dict[str, str] = {}
+        names: dict[str, str] = {}
         for endpoint in self.endpoints:
             response = self.session.get(
                 endpoint,
@@ -76,13 +85,20 @@ class TravelpayoutsCountryResolver:
                     continue
                 code = str(item.get("code", "")).strip().upper()
                 country = str(item.get("country_code", "")).strip().upper()
+                name = str(item.get("name", "")).strip()
                 if len(code) == 3 and len(country) == 2:
                     countries[code] = country
-        return countries
+                    # cities.json is downloaded first, so a city name such as
+                    # "Vladivostok" wins over a longer airport facility name.
+                    if name:
+                        names.setdefault(code, name)
+        return countries, names
 
-    def _read_cache(self) -> tuple[datetime | None, dict[str, str]]:
+    def _read_cache(
+        self,
+    ) -> tuple[datetime | None, dict[str, str], dict[str, str]]:
         if not self.cache_path.exists():
-            return None, {}
+            return None, {}, {}
         try:
             payload = json.loads(self.cache_path.read_text(encoding="utf-8"))
             fetched_at = datetime.fromisoformat(payload["fetched_at"])
@@ -93,10 +109,15 @@ class TravelpayoutsCountryResolver:
                 for code, country in payload["countries"].items()
                 if len(str(code)) == 3 and len(str(country)) == 2
             }
-            return fetched_at.astimezone(timezone.utc), countries
+            names = {
+                str(code).upper(): str(name).strip()
+                for code, name in payload.get("names", {}).items()
+                if len(str(code)) == 3 and str(name).strip()
+            }
+            return fetched_at.astimezone(timezone.utc), countries, names
         except (KeyError, OSError, TypeError, ValueError):
             logger.warning("国家代码缓存损坏，将重新下载")
-            return None, {}
+            return None, {}, {}
 
     def _write_cache(self, now: datetime) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -106,6 +127,7 @@ class TravelpayoutsCountryResolver:
                 {
                     "fetched_at": now.astimezone(timezone.utc).isoformat(),
                     "countries": self.countries,
+                    "names": self.names,
                 },
                 ensure_ascii=False,
                 indent=2,

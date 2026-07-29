@@ -135,12 +135,21 @@ class MonitorTests(unittest.TestCase):
 
         class Resolver:
             countries = {"CAN": "CN", "NRT": "JP", "DEL": "IN", "CDG": "FR"}
+            names = {
+                "CAN": "Guangzhou",
+                "NRT": "Narita",
+                "DEL": "Delhi",
+                "CDG": "Paris",
+            }
 
             def prepare(self, now, save_cache=True):
                 self.save_cache = save_cache
 
             def country_for(self, destination):
                 return self.countries.get(destination)
+
+            def name_for(self, location):
+                return self.names.get(location)
 
         class Verifier:
             def __init__(self) -> None:
