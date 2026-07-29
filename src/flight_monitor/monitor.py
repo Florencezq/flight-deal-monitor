@@ -54,6 +54,8 @@ class CountryResolver(Protocol):
 
     def country_for(self, destination: str) -> str | None: ...
 
+    def name_for(self, location: str) -> str | None: ...
+
 
 def origins_for_time(
     now: datetime,
@@ -179,6 +181,7 @@ class DealMonitor:
                     )
 
         merged_candidates = merge_candidates(groups)
+        self.country_resolver.prepare(now, save_cache=not dry_run)
         if notify_lowest_test:
             test_deal: FlightDeal | None = None
             if merged_candidates:
@@ -193,12 +196,13 @@ class DealMonitor:
                 )
             if not dry_run:
                 self.notifier.send_lowest_test(
-                    test_deal, self.settings.airport_names, now
+                    test_deal,
+                    self._airport_names_for(test_deal),
+                    now,
                 )
             logger.info("最低价测试完成：%s", test_deal.fingerprint if test_deal else "无结果")
             return [test_deal] if test_deal else []
 
-        self.country_resolver.prepare(now, save_cache=not dry_run)
         eligible_candidates: list[
             tuple[Candidate, tuple[str, ...], Decimal, DestinationRegion]
         ] = []
@@ -278,7 +282,9 @@ class DealMonitor:
                 if dry_run:
                     logger.info("DRY RUN：将推送 %s", deal.fingerprint)
                 else:
-                    self.notifier.send_deal(deal, self.settings.airport_names, now)
+                    self.notifier.send_deal(
+                        deal, self._airport_names_for(deal), now
+                    )
                 deals.append(deal)
             self.state.mark_seen(deal, now, notified=should_notify and not dry_run)
 
@@ -293,3 +299,16 @@ class DealMonitor:
             len(deals),
         )
         return deals
+
+    def _airport_names_for(
+        self, deal: FlightDeal | None
+    ) -> dict[str, str]:
+        names = dict(self.settings.airport_names)
+        if deal is None:
+            return names
+        for code in (deal.origin, deal.destination):
+            if code not in names:
+                resolved = self.country_resolver.name_for(code)
+                if resolved:
+                    names[code] = resolved
+        return names

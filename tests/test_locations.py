@@ -29,14 +29,22 @@ class FakeSession:
         if endpoint.endswith("cities.json"):
             return FakeResponse(
                 [
-                    {"code": "TYO", "country_code": "JP"},
-                    {"code": "PAR", "country_code": "FR"},
+                    {"code": "TYO", "country_code": "JP", "name": "Tokyo"},
+                    {"code": "PAR", "country_code": "FR", "name": "Paris"},
                 ]
             )
         return FakeResponse(
             [
-                {"code": "NRT", "country_code": "JP"},
-                {"code": "CDG", "country_code": "FR"},
+                {
+                    "code": "NRT",
+                    "country_code": "JP",
+                    "name": "Narita International Airport",
+                },
+                {
+                    "code": "CDG",
+                    "country_code": "FR",
+                    "name": "Charles de Gaulle Airport",
+                },
             ]
         )
 
@@ -55,6 +63,10 @@ class LocationResolverTests(unittest.TestCase):
             self.assertEqual(resolver.country_for("TYO"), "JP")
             self.assertEqual(resolver.country_for("nrt"), "JP")
             self.assertEqual(resolver.country_for("CDG"), "FR")
+            self.assertEqual(resolver.name_for("TYO"), "Tokyo")
+            self.assertEqual(
+                resolver.name_for("NRT"), "Narita International Airport"
+            )
             self.assertEqual(len(first_session.calls), 2)
             self.assertTrue(cache_path.exists())
 
@@ -64,6 +76,7 @@ class LocationResolverTests(unittest.TestCase):
             )
             cached_resolver.prepare(now)
             self.assertEqual(cached_resolver.country_for("PAR"), "FR")
+            self.assertEqual(cached_resolver.name_for("PAR"), "Paris")
             self.assertEqual(second_session.calls, [])
 
 
