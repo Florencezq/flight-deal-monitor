@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cheapflight-github-trigger",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "GITHUB_OWNER": "Florencezq",
+    "GITHUB_REPO": "flight-deal-monitor",
+    "GITHUB_WORKFLOW": "monitor.yml",
+    "GITHUB_REF": "main"
+  },
+  "secrets": {
+    "required": ["GITHUB_TOKEN"]
+  },
+  "triggers": {
+    "crons": ["7,22,37,52 0-16,23 * * *"]
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "head_sampling_rate": 1
+    }
+  }
+}
