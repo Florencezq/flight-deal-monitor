@@ -11,7 +11,12 @@ from .models import FlightDeal
 class MonitorState:
     def __init__(self, path: Path) -> None:
         self.path = path
-        self.data: dict = {"version": 1, "notified": {}, "candidate_checks": {}}
+        self.data: dict = {
+            "version": 1,
+            "notified": {},
+            "candidate_checks": {},
+            "special_watches_initialized": {},
+        }
 
     def load(self) -> None:
         if not self.path.exists():
@@ -21,6 +26,7 @@ class MonitorState:
             if loaded.get("version") == 1 and isinstance(loaded.get("notified"), dict):
                 self.data = loaded
                 self.data.setdefault("candidate_checks", {})
+                self.data.setdefault("special_watches_initialized", {})
         except (OSError, ValueError, TypeError):
             # 损坏的状态不能阻止监控运行；保留副本便于排查。
             backup = self.path.with_suffix(".corrupt.json")
@@ -84,6 +90,12 @@ class MonitorState:
     ) -> None:
         key = f"{origin}-{destination}-{departure_date}"
         self.data["candidate_checks"][key] = now.isoformat()
+
+    def is_special_watch_initialized(self, label: str) -> bool:
+        return label in self.data["special_watches_initialized"]
+
+    def mark_special_watch_initialized(self, label: str, now: datetime) -> None:
+        self.data["special_watches_initialized"][label] = now.isoformat()
 
     def prune(self, now: datetime) -> None:
         cutoff = now - timedelta(days=200)
