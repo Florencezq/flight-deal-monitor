@@ -384,6 +384,17 @@ class DealMonitor:
             return
         if deal is None:
             logger.info("专项监控 %s 本轮无结果，不发送通知", watch.label)
+            if not self.state.is_special_watch_initialized(watch.label):
+                self.state.mark_special_watch_initialized(watch.label, now)
+            return
+        if not self.state.is_special_watch_initialized(watch.label):
+            self.state.mark_special_watch_initialized(watch.label, now)
+            self.state.mark_seen(deal, now, notified=True)
+            logger.info(
+                "专项监控 %s 首次启用去重，以当前航班作为已见基线：%s",
+                watch.label,
+                deal.fingerprint,
+            )
             return
         should_notify = self.state.should_notify(
             deal,

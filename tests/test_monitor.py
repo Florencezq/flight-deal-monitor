@@ -273,7 +273,7 @@ class MonitorTests(unittest.TestCase):
             [date(2026, 9, 30), date(2026, 11, 1)],
         )
 
-    def test_monitor_pushes_each_special_route_flight_only_once(self) -> None:
+    def test_special_watch_baselines_existing_flight_then_sends_new_once(self) -> None:
         config_path = Path(__file__).resolve().parents[1] / "config.json"
         settings = replace(
             load_settings(config_path),
@@ -284,8 +284,10 @@ class MonitorTests(unittest.TestCase):
         class Provider:
             def __init__(self) -> None:
                 self.route_queries = []
+                self.run_number = 0
 
             def discover(self, origin, start, end, max_price, currency):
+                self.run_number += 1
                 return []
 
             def discover_route(
@@ -294,7 +296,7 @@ class MonitorTests(unittest.TestCase):
                 self.route_queries.append(
                     (origin, destination, start, end, max_price, currency)
                 )
-                return [
+                candidates = [
                     Candidate(
                         "HGH", "FCO", date(2026, 10, 1), Decimal("3500"), "test"
                     ),
@@ -305,6 +307,18 @@ class MonitorTests(unittest.TestCase):
                         "HGH", "FCO", date(2026, 10, 5), Decimal("3300"), "test"
                     ),
                 ]
+                if self.run_number >= 2:
+                    candidates.append(
+                        Candidate(
+                            "HGH",
+                            "FCO",
+                            date(2026, 10, 4),
+                            Decimal("3000"),
+                            "test",
+                            flight_number="MU787",
+                        )
+                    )
+                return candidates
 
         class Resolver:
             def prepare(self, now, save_cache=True):
@@ -341,7 +355,7 @@ class MonitorTests(unittest.TestCase):
                 state,
                 Resolver(),
             )
-            for minute in (0, 15):
+            for minute in (0, 15, 30):
                 monitor.run(
                     datetime(
                         2026,
@@ -354,7 +368,7 @@ class MonitorTests(unittest.TestCase):
                     dry_run=False,
                 )
 
-        self.assertEqual(len(provider.route_queries), 6)
+        self.assertEqual(len(provider.route_queries), 9)
         self.assertEqual(
             provider.route_queries[:3],
             [
@@ -386,8 +400,8 @@ class MonitorTests(unittest.TestCase):
         )
         self.assertEqual(len(notifier.route_deals), 1)
         self.assertIsNotNone(notifier.route_deals[0])
-        self.assertEqual(notifier.route_deals[0].destination, "CIA")
-        self.assertEqual(notifier.route_deals[0].price_per_adult, Decimal("3200"))
+        self.assertEqual(notifier.route_deals[0].destination, "FCO")
+        self.assertEqual(notifier.route_deals[0].price_per_adult, Decimal("3000"))
 
     def test_candidate_selection_reserves_one_slot_per_region(self) -> None:
         limits = {
