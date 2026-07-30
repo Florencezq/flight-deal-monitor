@@ -310,6 +310,7 @@ class DealMonitor:
                 now,
                 self.settings.notification_price_drop_cny,
                 timedelta(hours=self.settings.renotify_after_missing_hours),
+                notify_once=self.settings.notify_once_per_flight,
             )
             if should_notify:
                 if dry_run:
@@ -381,12 +382,31 @@ class DealMonitor:
                 deal.price_per_adult if deal else "无结果",
             )
             return
+        if deal is None:
+            logger.info("专项监控 %s 本轮无结果，不发送通知", watch.label)
+            return
+        should_notify = self.state.should_notify(
+            deal,
+            now,
+            self.settings.notification_price_drop_cny,
+            timedelta(hours=self.settings.renotify_after_missing_hours),
+            notify_once=self.settings.notify_once_per_flight,
+        )
+        if not should_notify:
+            logger.info(
+                "专项监控 %s 航班已发送过，跳过：%s",
+                watch.label,
+                deal.fingerprint,
+            )
+            self.state.mark_seen(deal, now, notified=False)
+            return
         self.notifier.send_route_lowest(
             deal,
             self._airport_names_for(deal),
             now,
             watch.label,
         )
+        self.state.mark_seen(deal, now, notified=True)
 
     def _airport_names_for(
         self, deal: FlightDeal | None

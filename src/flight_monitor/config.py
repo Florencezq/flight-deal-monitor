@@ -43,6 +43,7 @@ class Settings:
     excluded_departure_months: tuple[str, ...]
     max_candidates_to_verify_per_run: int
     candidate_recheck_minutes: int
+    notify_once_per_flight: bool
     notification_price_drop_cny: Decimal
     renotify_after_missing_hours: int
     request_timeout_seconds: int
@@ -128,6 +129,7 @@ def load_settings(path: Path) -> Settings:
         excluded_departure_months=excluded_departure_months,
         max_candidates_to_verify_per_run=int(data["max_candidates_to_verify_per_run"]),
         candidate_recheck_minutes=int(data["candidate_recheck_minutes"]),
+        notify_once_per_flight=bool(data.get("notify_once_per_flight", True)),
         notification_price_drop_cny=Decimal(
             str(data["notification_price_drop_cny"])
         ),

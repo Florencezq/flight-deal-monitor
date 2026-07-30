@@ -12,6 +12,7 @@
   "excluded_departure_months": ["2026-10"],
   "max_candidates_to_verify_per_run": 4,
   "candidate_recheck_minutes": 180,
+  "notify_once_per_flight": true,
   "notification_price_drop_cny": 1,
   "renotify_after_missing_hours": 24,
   "request_timeout_seconds": 25,
