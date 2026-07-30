@@ -273,7 +273,7 @@ class MonitorTests(unittest.TestCase):
             [date(2026, 9, 30), date(2026, 11, 1)],
         )
 
-    def test_monitor_pushes_lowest_special_route_fare_every_run(self) -> None:
+    def test_monitor_pushes_each_special_route_flight_only_once(self) -> None:
         config_path = Path(__file__).resolve().parents[1] / "config.json"
         settings = replace(
             load_settings(config_path),
@@ -332,21 +332,31 @@ class MonitorTests(unittest.TestCase):
         provider = Provider()
         notifier = Notifier()
         with tempfile.TemporaryDirectory() as directory:
+            state = MonitorState(Path(directory) / "state.json")
             monitor = DealMonitor(
                 settings,
                 [provider],
                 CachedFareVerifier(),
                 notifier,
-                MonitorState(Path(directory) / "state.json"),
+                state,
                 Resolver(),
             )
-            monitor.run(
-                datetime(2026, 7, 29, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai")),
-                dry_run=False,
-            )
+            for minute in (0, 15):
+                monitor.run(
+                    datetime(
+                        2026,
+                        7,
+                        29,
+                        12,
+                        minute,
+                        tzinfo=ZoneInfo("Asia/Shanghai"),
+                    ),
+                    dry_run=False,
+                )
 
+        self.assertEqual(len(provider.route_queries), 6)
         self.assertEqual(
-            provider.route_queries,
+            provider.route_queries[:3],
             [
                 (
                     "HGH",
@@ -455,6 +465,23 @@ class MonitorTests(unittest.TestCase):
             state.save()
             loaded = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertIn(deal.fingerprint, loaded["notified"])
+
+    def test_state_can_permanently_suppress_a_sent_flight(self) -> None:
+        state = MonitorState(Path("unused.json"))
+        now = datetime(2026, 7, 17, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+        deal = sample_deal("580")
+        state.mark_seen(deal, now, notified=True)
+
+        much_cheaper = sample_deal("400")
+        self.assertFalse(
+            state.should_notify(
+                much_cheaper,
+                now + timedelta(days=30),
+                Decimal("1"),
+                timedelta(hours=24),
+                notify_once=True,
+            )
+        )
 
 
 if __name__ == "__main__":

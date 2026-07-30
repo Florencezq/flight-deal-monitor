@@ -35,10 +35,13 @@ class MonitorState:
         now: datetime,
         minimum_drop: Decimal,
         renotify_after_missing: timedelta,
+        notify_once: bool = False,
     ) -> bool:
         record = self.data["notified"].get(deal.fingerprint)
         if record is None:
             return True
+        if notify_once:
+            return False
         old_price = Decimal(str(record["lowest_total_price"]))
         if deal.total_price <= old_price - minimum_drop:
             return True
