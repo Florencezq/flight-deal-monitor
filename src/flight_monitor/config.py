@@ -48,6 +48,8 @@ class Settings:
     renotify_after_missing_hours: int
     request_timeout_seconds: int
     travelpayouts_markets: tuple[str, ...]
+    flyai_enabled: bool
+    flyai_command: str
     state_file: Path
     airport_country_cache_file: Path
     airport_names: dict[str, str]
@@ -138,6 +140,8 @@ def load_settings(path: Path) -> Settings:
         travelpayouts_markets=tuple(
             str(item).lower() for item in data.get("travelpayouts_markets", ["cn"])
         ),
+        flyai_enabled=bool(data.get("flyai_enabled", False)),
+        flyai_command=str(data.get("flyai_command", "flyai")),
         state_file=(path.parent / data["state_file"]).resolve(),
         airport_country_cache_file=(
             path.parent

@@ -105,6 +105,24 @@ class TelegramNotifierTests(unittest.TestCase):
         self.assertIn("¥3200.00", payload["text"])  # type: ignore[index]
         self.assertIn("每 15 分钟更新", payload["text"])  # type: ignore[index]
 
+    def test_flyai_deal_links_to_fliggy(self) -> None:
+        session = FakeSession()
+        notifier = TelegramNotifier("secret-token", "-100123", 15, session)  # type: ignore[arg-type]
+        deal = sample_deal()
+        deal = FlightDeal(
+            **{
+                **deal.__dict__,
+                "discovery_sources": ("飞猪 FlyAI",),
+                "booking_url": "https://router.feizhu.com/multi/webview",
+            }
+        )
+
+        notifier.send_deal(deal, {}, datetime(2026, 8, 3, 14, 0))
+
+        payload = session.calls[0]["json"]
+        self.assertIn("打开飞猪查看/预订", payload["text"])  # type: ignore[index]
+        self.assertIn("每人发现价", payload["text"])  # type: ignore[index]
+
     def test_failed_response_does_not_include_bot_token(self) -> None:
         session = FakeSession(
             FakeResponse(401, {"ok": False, "description": "Unauthorized"})

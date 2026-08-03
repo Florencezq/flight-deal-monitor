@@ -17,6 +17,8 @@
   "renotify_after_missing_hours": 24,
   "request_timeout_seconds": 25,
   "travelpayouts_markets": ["cn", "us", "sg"],
+  "flyai_enabled": true,
+  "flyai_command": "flyai",
   "special_fare_watch": {
     "label": "2026-10-01 至 2026-10-05 杭州→罗马",
     "origin": "HGH",
