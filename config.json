@@ -9,7 +9,7 @@
   },
   "days_ahead": 180,
   "departure_start_offset_days": 1,
-  "excluded_departure_months": ["2026-10"],
+  "excluded_departure_months": [],
   "max_candidates_to_verify_per_run": 4,
   "candidate_recheck_minutes": 180,
   "notify_once_per_flight": true,
@@ -19,13 +19,6 @@
   "travelpayouts_markets": ["cn", "us", "sg"],
   "flyai_enabled": true,
   "flyai_command": "flyai",
-  "special_fare_watch": {
-    "label": "2026-10-01 至 2026-10-05 杭州→罗马",
-    "origin": "HGH",
-    "destinations": ["ROM", "FCO", "CIA"],
-    "start_date": "2026-10-01",
-    "end_date": "2026-10-05"
-  },
   "state_file": "state/monitor-state.json",
   "airport_country_cache_file": "state/airport-countries.json",
   "airport_names": {

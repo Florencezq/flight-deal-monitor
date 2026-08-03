@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from flight_monitor.config import load_settings
+from flight_monitor.config import SpecialFareWatch, load_settings
 from flight_monitor.models import Candidate, FlightDeal
 from flight_monitor.monitor import (
     DealMonitor,
@@ -81,11 +81,17 @@ class MonitorTests(unittest.TestCase):
 
     def test_core_origins_run_every_time_and_other_rotates(self) -> None:
         now = datetime(2026, 7, 17, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
-        origins = origins_for_time(
-            now, ("HGH", "SHA", "PVG"), ("NGB", "YIW", "NKG")
-        )
-        self.assertEqual(origins[:3], ("HGH", "SHA", "PVG"))
-        self.assertIn(origins[3], {"NGB", "YIW", "NKG"})
+        rotating = ("NGB", "YIW", "NKG", "WNZ", "WUX", "HYN")
+        selected = []
+        for offset in range(len(rotating)):
+            origins = origins_for_time(
+                now + timedelta(hours=2 * offset),
+                ("HGH", "SHA", "PVG"),
+                rotating,
+            )
+            self.assertEqual(origins[:3], ("HGH", "SHA", "PVG"))
+            selected.append(origins[3])
+        self.assertEqual(set(selected), set(rotating))
 
     def test_country_regions_and_price_limits(self) -> None:
         config_path = Path(__file__).resolve().parents[1] / "config.json"
@@ -207,6 +213,7 @@ class MonitorTests(unittest.TestCase):
             every_run_origins=("HGH",),
             rotating_origins=(),
             max_candidates_to_verify_per_run=10,
+            excluded_departure_months=("2026-10",),
             special_fare_watch=None,
         )
         candidates = [
@@ -279,6 +286,13 @@ class MonitorTests(unittest.TestCase):
             load_settings(config_path),
             every_run_origins=("HGH",),
             rotating_origins=(),
+            special_fare_watch=SpecialFareWatch(
+                label="2026-10-01 至 2026-10-05 杭州→罗马",
+                origin="HGH",
+                destinations=("ROM", "FCO", "CIA"),
+                start_date=date(2026, 10, 1),
+                end_date=date(2026, 10, 5),
+            ),
         )
 
         class Provider:
