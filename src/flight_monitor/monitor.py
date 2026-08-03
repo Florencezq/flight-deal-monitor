@@ -81,7 +81,7 @@ def origins_for_time(
     rotating_origins: tuple[str, ...],
 ) -> tuple[str, ...]:
     """Scan core airports every run and rotate one lower-priority airport."""
-    slot = int(now.timestamp()) // (15 * 60)
+    slot = int(now.timestamp()) // (2 * 60 * 60)
     origins = list(every_run_origins)
     if rotating_origins:
         origins.append(rotating_origins[slot % len(rotating_origins)])

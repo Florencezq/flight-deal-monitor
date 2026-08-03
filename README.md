@@ -1,11 +1,11 @@
 # 低价机票 Telegram 监控器
 
-每 15 分钟在云端执行一次，分批扫描未来 180 天内从杭州、上海及周边机场出发的单程经济舱。程序按目的地区域采用不同的每人价格门槛，通过 Telegram Bot 推送，并要求用户在下单前复核实时价格和座位。
+监控目前暂停，等待产品重构。恢复后每 2 小时在云端执行一次，分批扫描未来 180 天内从杭州、上海及周边机场出发的单程经济舱。程序按目的地区域采用不同的每人价格门槛，通过 Telegram Bot 推送，并要求用户在下单前复核实时价格和座位。
 
 ## 已落实的需求
 
 - 出发优先级：杭州萧山 > 上海浦东/虹桥 > 宁波/义乌 > 南京/温州/无锡/台州。
-- 国内、国际目的地均不限；HGH、SHA、PVG 每 15 分钟都扫描，其他机场每轮轮换一个。
+- 国内、国际目的地均不限；HGH、SHA、PVG 每 2 小时都扫描，其他机场每轮轮换一个。
 - Travelpayouts / Aviasales Data API 同时查询中国、美国和新加坡市场，发现任意目的地的近期缓存低价。
 - 飞猪官方 FlyAI 同时搜索可跳转预订的机票结果；正式 API Key 可提高调用额度和结果完整度，未配置时自动使用体验模式。
 - 单程每人门槛：大陆 ¥300；港澳台、日韩、东南亚 ¥600；其他亚洲、大洋洲 ¥1200；欧洲、非洲、美洲 ¥2000。
@@ -15,7 +15,6 @@
 - 行李、两张座位和最终含税结算价均标注为“下单前确认”。
 - 同一具体航班成功发送后永久不再重复发送；Telegram 发送失败时不记为已发送，后续仍会重试。
 - 候选航线默认 3 小时复核一次，以控制免费 API 用量；每轮最多复核 4 个候选，并优先保证四个价格区域各有一个复核名额。
-- 另行专项监控 2026-10-01 至 2026-10-05 杭州到罗马的单程票；每轮查询五天中的最低缓存价，但同一具体航班只发送一次，无结果时不发送，不受普通 10 月排除和区域价格门槛影响。
 - 查询与通知密钥放在 GitHub Secrets；Cloudflare Worker 使用的 GitHub 令牌放在 Cloudflare Secret，均不写进代码或配置文件。
 
 ## 必须知道的边界
@@ -33,7 +32,7 @@
 
 ## 免费云端方案
 
-监控程序由 Cloudflare Worker Cron Trigger 定时唤醒 GitHub Actions，全天在每小时第 7、22、37、52 分钟执行一次。GitHub Actions 自身不再配置 `schedule`，避免重复运行；仍可随时在 Actions 页面手动触发。
+监控当前已暂停：Cloudflare Worker 没有启用 Cron Trigger，GitHub Actions 监控工作流也处于禁用状态。恢复时将 Worker 配置为每 2 小时唤醒一次 GitHub Actions。
 
 ## 第一步：申请凭证
 
@@ -79,7 +78,7 @@
 
 5. 打开 `Actions → 低价机票监控 → Run workflow`，先勾选“只测试 Telegram 通知”。
 6. Telegram 收到测试消息后，再手动运行一次正常监控。
-7. 按 `cloudflare-worker/README.md` 部署 Worker 并保存最小权限的 GitHub Token；后续由 Worker 在每小时第 7、22、37、52 分钟触发工作流。
+7. 按 `cloudflare-worker/README.md` 部署 Worker 并保存最小权限的 GitHub Token；后续由 Worker 每 2 小时触发一次工作流。
 
 状态通过 GitHub Actions Cache 保存，不会提交到公开仓库。若缓存被平台清理，最坏结果是少量旧优惠可能重新通知一次，不影响价格判断。
 
@@ -120,7 +119,6 @@ python -m flight_monitor.app
 - `flyai_enabled`：是否启用飞猪 FlyAI 搜索。
 - `flyai_command`：FlyAI CLI 命令名，默认 `flyai`。
 - `excluded_departure_months`：普通监控不推送的出发月份，格式为 `YYYY-MM`。
-- `special_fare_watch`：每轮查询的专项航线、目的地和日期范围。
 - `notify_once_per_flight`：设为 `true` 时，同一具体航班成功发送后不再重复推送。
 - `candidate_recheck_minutes`：同一路线日期的实时复核间隔。
 - `max_candidates_to_verify_per_run`：每轮最多实时复核数量。

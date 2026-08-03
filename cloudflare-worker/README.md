@@ -2,11 +2,11 @@
 
 这个 Worker 使用 Cron Trigger 调用 GitHub 的 `workflow_dispatch` 接口。它不保存机票、Telegram 或 Travelpayouts 凭证。
 
-## 运行时间
+## 运行状态
 
-Cron 使用 UTC：`7,22,37,52 0-16,23 * * *`。
+监控目前暂停，`wrangler.jsonc` 中没有启用 Cron Trigger。
 
-对应北京时间每天 07:07 至次日 00:52，每 15 分钟一次；01:00–06:59 暂停。Cloudflare 的 Cron 配置部署后最多需要约 15 分钟传播。
+恢复时使用 UTC Cron `7 */2 * * *`，即每 2 小时一次、全天运行。Cloudflare 的 Cron 配置部署后最多需要约 15 分钟传播；同时需要重新启用 GitHub Actions 工作流。
 
 ## GitHub Token
 

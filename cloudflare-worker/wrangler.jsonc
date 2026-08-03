@@ -16,7 +16,8 @@
     "required": ["GITHUB_TOKEN"]
   },
   "triggers": {
-    "crons": ["7,22,37,52 * * * *"]
+    // 监控暂时停用；恢复时使用 ["7 */2 * * *"]（每 2 小时一次）。
+    "crons": []
   },
   "observability": {
     "enabled": true,
