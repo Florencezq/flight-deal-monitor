@@ -8,6 +8,12 @@ import requests
 from .models import FlightDeal
 
 
+def _booking_label(deal: FlightDeal) -> str:
+    if "feizhu.com" in deal.booking_url or "fliggy.com" in deal.booking_url:
+        return "打开飞猪查看/预订"
+    return "打开 Aviasales 复核"
+
+
 class TelegramNotifier:
     def __init__(
         self,
@@ -44,17 +50,17 @@ class TelegramNotifier:
                 f"<b>起飞：</b>{deal.departure_at.strftime('%Y-%m-%d %H:%M')}",
                 f"<b>航班：</b>{escape(flights)}（{escape(stop_text)}）",
                 f"<b>{deal.adults} 人估算总价：</b>¥{deal.total_price:.2f}",
-                f"<b>每人缓存价：</b>¥{deal.price_per_adult:.2f}",
+                f"<b>每人发现价：</b>¥{deal.price_per_adult:.2f}",
                 f"<b>托运行李：</b>{escape(deal.baggage)}",
-                f"<b>发现来源：</b>{escape('、'.join(deal.discovery_sources))}（非实时库存）",
+                f"<b>发现来源：</b>{escape('、'.join(deal.discovery_sources))}（下单前复核）",
                 f"<b>发现时间：</b>{now.strftime('%Y-%m-%d %H:%M:%S')}（Asia/Shanghai）",
                 "",
-                f'<a href="{escape(deal.booking_url, quote=True)}">打开 Aviasales 复核</a>'
+                f'<a href="{escape(deal.booking_url, quote=True)}">{_booking_label(deal)}</a>'
                 " | "
                 f'<a href="{escape(deal.comparison_url, quote=True)}">用 Google Flights 比价</a>',
                 "",
-                "⚠️ 这是最近用户搜索形成的缓存发现价，不代表当前仍有足够余票，"
-                "也不能保证最终含税结算价。请在付款前核对所有乘客的总价、座位、"
+                "⚠️ 搜索结果不代表当前仍有足够余票，也不能保证最终含税结算价。"
+                "请在付款前核对所有乘客的总价、座位、"
                 "行李额和票价适用条件。",
             ]
         )
@@ -76,7 +82,7 @@ class TelegramNotifier:
         if deal is None:
             self._send(
                 "<b>最低价航班测试：本轮无结果</b>\n\n"
-                "本轮没有找到可用的缓存航班记录\n"
+                "本轮没有找到可用的航班记录\n"
                 f"检测时间：{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）"
             )
             return
@@ -95,21 +101,21 @@ class TelegramNotifier:
         )
         content = "\n".join(
             [
-                "<b>✈️ 本轮最低缓存价格（一次性测试）</b>",
+                "<b>✈️ 本轮最低发现价格（一次性测试）</b>",
                 "",
                 f"<b>航线：</b>{route}",
                 f"<b>出发：</b>{deal.departure_at.strftime('%Y-%m-%d %H:%M')}",
                 f"<b>航班：</b>{escape(flights)}（{escape(stop_text)}）",
-                f"<b>每人缓存价：</b>¥{deal.price_per_adult:.2f}",
+                f"<b>每人发现价：</b>¥{deal.price_per_adult:.2f}",
                 f"<b>{deal.adults} 人估算总价：</b>¥{deal.total_price:.2f}",
                 f"<b>来源：</b>{escape('、'.join(deal.discovery_sources))}",
                 f"<b>检测时间：</b>{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）",
                 "",
-                f'<a href="{escape(deal.booking_url, quote=True)}">打开 Aviasales 复核</a>'
+                f'<a href="{escape(deal.booking_url, quote=True)}">{_booking_label(deal)}</a>'
                 " | "
                 f'<a href="{escape(deal.comparison_url, quote=True)}">使用 Google Flights 比价</a>',
                 "",
-                "这是缓存搜索价格测试，不保证仍有足够余票，也不保证最终含税价、"
+                "这是搜索价格测试，不保证仍有足够余票，也不保证最终含税价、"
                 "行李额和座位；付款前必须重新核对。",
             ]
         )
@@ -126,9 +132,9 @@ class TelegramNotifier:
             self._send(
                 "<b>✈️ 杭州→罗马专项最低价</b>\n\n"
                 f"<b>监控范围：</b>{escape(label)}\n"
-                "<b>本轮结果：</b>暂无可用缓存价格\n"
+                "<b>本轮结果：</b>暂无可用价格\n"
                 f"<b>检测时间：</b>{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）\n\n"
-                "每 15 分钟更新一次；Travelpayouts 缓存没有记录时会显示暂无结果。"
+                "每 15 分钟更新一次；当前数据源没有记录时会显示暂无结果。"
             )
             return
 
@@ -152,16 +158,16 @@ class TelegramNotifier:
                 f"<b>出发：</b>{deal.departure_at.strftime('%Y-%m-%d %H:%M')}",
                 f"<b>航班：</b>{escape('、'.join(deal.flight_numbers))}"
                 f"（{escape(stop_text)}）",
-                f"<b>每人缓存价：</b>¥{deal.price_per_adult:.2f}",
+                f"<b>每人发现价：</b>¥{deal.price_per_adult:.2f}",
                 f"<b>{deal.adults} 人估算总价：</b>¥{deal.total_price:.2f}",
                 f"<b>检测时间：</b>{now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间）",
                 "",
-                f'<a href="{escape(deal.booking_url, quote=True)}">打开 Aviasales 复核</a>'
+                f'<a href="{escape(deal.booking_url, quote=True)}">{_booking_label(deal)}</a>'
                 " | "
                 f'<a href="{escape(deal.comparison_url, quote=True)}">使用 Google Flights 比价</a>',
                 "",
-                "每 15 分钟更新一次。价格来自 Travelpayouts 缓存，"
-                "不保证实时库存、最终含税价或行李额；付款前请重新核对。",
+                "每 15 分钟更新一次。搜索结果不保证实时库存、最终含税价或行李额；"
+                "付款前请重新核对。",
             ]
         )
         self._send(content)

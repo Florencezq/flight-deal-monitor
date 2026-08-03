@@ -7,6 +7,7 @@
 - 出发优先级：杭州萧山 > 上海浦东/虹桥 > 宁波/义乌 > 南京/温州/无锡/台州。
 - 国内、国际目的地均不限；HGH、SHA、PVG 每 15 分钟都扫描，其他机场每轮轮换一个。
 - Travelpayouts / Aviasales Data API 同时查询中国、美国和新加坡市场，发现任意目的地的近期缓存低价。
+- 飞猪官方 FlyAI 同时搜索可跳转预订的机票结果；正式 API Key 可提高调用额度和结果完整度，未配置时自动使用体验模式。
 - 单程每人门槛：大陆 ¥300；港澳台、日韩、东南亚 ¥600；其他亚洲、大洋洲 ¥1200；欧洲、非洲、美洲 ¥2000。
 - 目的地区域依据 Travelpayouts 的机场和城市国家字典识别，字典在运行状态中缓存 7 天。
 - Telegram 航线同时显示地名和 IATA 代码；常见目的地显示中文名，其余目的地至少显示 Travelpayouts 提供的英文地名。
@@ -19,9 +20,11 @@
 
 ## 必须知道的边界
 
-这不是对携程、飞猪、同程页面进行违规爬取的程序。航空价格接口不可能免费、合法且完整覆盖所有中国 OTA：
+这不是对携程、飞猪、同程页面进行网页爬取的程序。飞猪结果通过其官方 FlyAI 开放平台获得；航空价格接口仍不可能免费、合法且完整覆盖所有中国 OTA：
 
 - Travelpayouts 价格来自 Aviasales 用户最近搜索形成的缓存，通常保存 2–7 天，不是实时库存。
+- FlyAI 返回飞猪搜索价格和预订跳转链接，但付款前仍需确认实时库存、含税总价、行李和退改规则。
+- 飞猪推广者计划目前不对交通类商品分佣；机票结果可以搜索和导流，但不能依靠机票订单获得佣金。
 - 推送不代表当前仍有两张票，也不能保证付款页最终含税价仍符合所属区域门槛。
 - 青年/学生专享价不一定进入公开缓存，程序不会伪装学生身份。
 - 推送中的 Aviasales 和 Google Flights 链接只用于人工复核；付款前必须检查两名成人总价、座位、行李和退改规则。
@@ -32,7 +35,7 @@
 
 监控程序由 Cloudflare Worker Cron Trigger 定时唤醒 GitHub Actions，全天在每小时第 7、22、37、52 分钟执行一次。GitHub Actions 自身不再配置 `schedule`，避免重复运行；仍可随时在 Actions 页面手动触发。
 
-## 第一步：申请三个免费凭证
+## 第一步：申请凭证
 
 ### 1. Telegram Bot Token
 
@@ -56,14 +59,21 @@
 
 这是运行价格发现所必需的 token。
 
+### 4. 飞猪 FlyAI（推荐）
+
+1. 登录[飞猪 AI 开放平台](https://flyai.open.fliggy.com/)。
+2. 在控制台申请正式 API Key，记为 `FLYAI_API_KEY`。
+3. 未申请时程序仍可使用体验模式，但搜索结果和调用额度可能受限。
+
 ## 第二步：部署到 GitHub
 
 1. 新建一个公开仓库，例如 `flight-deal-monitor`。
 2. 将 `flight-deal-monitor` 目录**里面的全部文件**上传到仓库根目录；上传后应能直接看到 `README.md`、`config.json` 和 `.github`。
 3. 打开仓库 `Settings → Secrets and variables → Actions`。
-4. 新增三个 Repository secrets：
+4. 新增以下 Repository secrets：
 
    - `TRAVELPAYOUTS_TOKEN`
+   - `FLYAI_API_KEY`（推荐；不配置则使用体验模式）
    - `TELEGRAM_BOT_TOKEN`
    - `TELEGRAM_CHAT_ID`
 
@@ -82,7 +92,9 @@ cd C:\path\to\flight-deal-monitor
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e .
+npm install --global @fly-ai/flyai-cli@1.0.16
 $env:TRAVELPAYOUTS_TOKEN="你的Token"
+$env:FLYAI_API_KEY="飞猪开放平台API Key"
 $env:TELEGRAM_BOT_TOKEN="BotFather 返回的Token"
 $env:TELEGRAM_CHAT_ID="目标Chat ID"
 python -m flight_monitor.app --test-notification
@@ -105,6 +117,8 @@ python -m flight_monitor.app
 - `every_run_origins`：每轮都扫描的机场，当前为 HGH、SHA、PVG。
 - `rotating_origins`：低优先级轮换机场，当前每轮扫描其中一个。
 - `travelpayouts_markets`：并行查询的市场缓存，默认 `cn`、`us`、`sg`。
+- `flyai_enabled`：是否启用飞猪 FlyAI 搜索。
+- `flyai_command`：FlyAI CLI 命令名，默认 `flyai`。
 - `excluded_departure_months`：普通监控不推送的出发月份，格式为 `YYYY-MM`。
 - `special_fare_watch`：每轮查询的专项航线、目的地和日期范围。
 - `notify_once_per_flight`：设为 `true` 时，同一具体航班成功发送后不再重复推送。

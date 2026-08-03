@@ -13,6 +13,7 @@ from .http import build_session
 from .monitor import DealMonitor
 from .notify import TelegramNotifier
 from .providers.cached import CachedFareVerifier
+from .providers.flyai import FlyAIDiscovery
 from .providers.locations import TravelpayoutsCountryResolver
 from .providers.travelpayouts import TravelpayoutsDiscovery
 from .state import MonitorState
@@ -73,6 +74,13 @@ def main(argv: list[str] | None = None) -> int:
             )
             for market in settings.travelpayouts_markets
         ]
+        if settings.flyai_enabled:
+            providers.append(
+                FlyAIDiscovery(
+                    timeout=settings.request_timeout_seconds,
+                    command=settings.flyai_command,
+                )
+            )
 
         state = MonitorState(settings.state_file)
         state.load()
